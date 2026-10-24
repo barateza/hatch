@@ -25,26 +25,11 @@ class SettingsStore(context: Context) {
 
   var config: TunnelConfig
     get() =
-      TunnelConfig(
-        host = prefs.getString("host", null) ?: TunnelConfig().host,
-        sshUser = prefs.getString("user", null) ?: TunnelConfig().sshUser,
-        useCloudflareAccess = prefs.getBoolean("access", true),
-        localPort = prefs.getInt("localPort", 3080),
+      baseConfig().copy(
         harnessUrl = secrets.get(KEY_HARNESS_URL) ?: "",
-        remoteHost = prefs.getString("remoteHost", null) ?: "127.0.0.1",
-        remotePort = prefs.getInt("remotePort", 3080),
-        authMode = runCatching { SshAuthMode.valueOf(prefs.getString("authMode", "KEY")!!) }.getOrDefault(SshAuthMode.KEY),
         privateKey = secrets.get(KEY_PRIVATE_KEY) ?: "",
         keyPassphrase = secrets.get(KEY_PASSPHRASE) ?: "",
         password = secrets.get(KEY_PASSWORD) ?: "",
-        maxRetries = prefs.getInt("maxRetries", 6),
-        baseDelayMs = prefs.getLong("baseDelayMs", 1_200L),
-        maxDelayMs = prefs.getLong("maxDelayMs", 45_000L),
-        jitter = prefs.getFloat("jitter", 0.3f),
-        keepAliveSeconds = prefs.getInt("keepAliveSeconds", 20),
-        adaptive = prefs.getBoolean("adaptive", true),
-        // The shipped app is always real. Demo mode is only reachable through debug builds.
-        demoMode = false,
       )
     set(value) {
       prefs.edit {
@@ -73,6 +58,49 @@ class SettingsStore(context: Context) {
       secrets.put(KEY_PASSWORD, value.password)
       if (value.harnessUrl.isBlank()) secrets.remove(KEY_HARNESS_URL) else secrets.put(KEY_HARNESS_URL, value.harnessUrl)
     }
+
+  /**
+   * Startup-safe config: non-secret preferences plus only the credential the chosen auth mode
+   * needs. The full set is loaded by [config] on IO when Settings opens, so the inactive
+   * credential is never decrypted on the first frame and a sticky service restart still has the
+   * credential it needs to reconnect.
+   */
+  fun connectionConfig(): TunnelConfig {
+    val base = baseConfig()
+    val harnessUrl = secrets.get(KEY_HARNESS_URL) ?: ""
+    return when (base.authMode) {
+      SshAuthMode.KEY ->
+        base.copy(
+          harnessUrl = harnessUrl,
+          privateKey = secrets.get(KEY_PRIVATE_KEY) ?: "",
+          keyPassphrase = secrets.get(KEY_PASSPHRASE) ?: "",
+        )
+      SshAuthMode.PASSWORD ->
+        base.copy(
+          harnessUrl = harnessUrl,
+          password = secrets.get(KEY_PASSWORD) ?: "",
+        )
+    }
+  }
+
+  private fun baseConfig(): TunnelConfig =
+    TunnelConfig(
+      host = prefs.getString("host", null) ?: TunnelConfig().host,
+      sshUser = prefs.getString("user", null) ?: TunnelConfig().sshUser,
+      useCloudflareAccess = prefs.getBoolean("access", true),
+      localPort = prefs.getInt("localPort", 3080),
+      remoteHost = prefs.getString("remoteHost", null) ?: "127.0.0.1",
+      remotePort = prefs.getInt("remotePort", 3080),
+      authMode = runCatching { SshAuthMode.valueOf(prefs.getString("authMode", "KEY")!!) }.getOrDefault(SshAuthMode.KEY),
+      maxRetries = prefs.getInt("maxRetries", 6),
+      baseDelayMs = prefs.getLong("baseDelayMs", 1_200L),
+      maxDelayMs = prefs.getLong("maxDelayMs", 45_000L),
+      jitter = prefs.getFloat("jitter", 0.3f),
+      keepAliveSeconds = prefs.getInt("keepAliveSeconds", 20),
+      adaptive = prefs.getBoolean("adaptive", true),
+      // The shipped app is always real. Demo mode is only reachable through debug builds.
+      demoMode = false,
+    )
 
   var variant: Variant
     get() = runCatching { Variant.valueOf(prefs.getString("variant", Variant.TACTILE.name)!!) }.getOrDefault(Variant.TACTILE)

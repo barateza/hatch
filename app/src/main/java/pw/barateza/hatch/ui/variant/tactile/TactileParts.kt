@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -33,10 +34,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -48,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,34 +76,13 @@ import pw.barateza.hatch.theme.HatchPalette
 import pw.barateza.hatch.theme.InstrumentSerif
 import pw.barateza.hatch.theme.Inter
 import pw.barateza.hatch.theme.JetBrainsMono
+import pw.barateza.hatch.theme.Tactile
+import pw.barateza.hatch.theme.TactileType
+import pw.barateza.hatch.ui.common.rememberReduceMotion
 
 // ---------------------------------------------------------------------------
 // Tokens
 // ---------------------------------------------------------------------------
-
-internal object Tactile {
-  val cream = HatchPalette.TactileCream
-  val paper = HatchPalette.TactilePaper
-  val ink = HatchPalette.TactileInk
-  val clay = HatchPalette.TactileClay
-  val olive = HatchPalette.TactileOlive
-
-  /** Deepened clay: the raw accent is too pale for small type on cream. */
-  val clayInk = Color(0xFF8E4A2F)
-  val oliveInk = Color(0xFF3F4632)
-  val slip = Color(0xFFF8F1E4)
-  val notice = Color(0xFFF6ECDB)
-  val warmWhite = Color(0xFFFFF6EA)
-
-  val matteFace = listOf(Color(0xFFFAF3E6), Color(0xFFEDE0CA), Color(0xFFD5C2A2))
-  val matteRim = listOf(Color(0xFFFBF5E9), HatchPalette.TactilePaper, Color(0xFFD2BE9C))
-  val litFace = listOf(Color(0xFFD07E57), Color(0xFFA84E2A), Color(0xFF7E3718))
-  val litRim = listOf(Color(0xFFE99068), HatchPalette.TactileClay, Color(0xFF7E3718))
-  val thinFace = listOf(Color(0xFF7D8568), Color(0xFF5A6248), Color(0xFF343A29))
-  val thinRim = listOf(Color(0xFF98A087), HatchPalette.TactileOlive, Color(0xFF30362A))
-  val alertFace = listOf(Color(0xFFF2DEC7), Color(0xFFDDB594), Color(0xFFB08258))
-  val alertRim = listOf(Color(0xFFF8EAD6), Color(0xFFDDB594), Color(0xFFB08258))
-}
 
 internal val ControlDiameter = 252.dp
 internal val HaloDiameter = 300.dp
@@ -229,10 +213,10 @@ internal fun PaperGrain(modifier: Modifier = Modifier.fillMaxSize()) {
 @Composable
 internal fun MicroLabel(
   text: String,
-  color: Color = Tactile.ink.copy(alpha = 0.5f),
+  color: Color = Tactile.ink.copy(alpha = Tactile.Muted),
   modifier: Modifier = Modifier,
-  size: Float = 9.5f,
-  spacing: Float = 1.6f,
+  size: Float = TactileType.Micro,
+  spacing: Float = TactileType.TrackingWide,
   align: TextAlign = TextAlign.Start,
 ) {
   Text(
@@ -275,13 +259,13 @@ internal fun DottedLeader(modifier: Modifier = Modifier, color: Color = Tactile.
 @Composable
 internal fun ReceiptRow(label: String, value: String, modifier: Modifier = Modifier, emphatic: Boolean = false) {
   Row(modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, color = Tactile.ink.copy(alpha = 0.78f), fontFamily = InstrumentSerif, fontSize = 14.5.sp, maxLines = 1)
+    Text(label, color = Tactile.ink.copy(alpha = 0.78f), fontFamily = InstrumentSerif, fontSize = TactileType.ReceiptLabel.sp, maxLines = 1)
     DottedLeader(Modifier.weight(1f).padding(horizontal = 8.dp))
     Text(
       text = value,
       color = if (emphatic) Tactile.clayInk else Tactile.ink,
       fontFamily = JetBrainsMono,
-      fontSize = 11.sp,
+      fontSize = TactileType.ReceiptValue.sp,
       letterSpacing = 0.2.sp,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -313,9 +297,9 @@ internal fun UnderlineLink(
       text = text,
       color = color,
       fontFamily = JetBrainsMono,
-      fontSize = 10.sp,
+      fontSize = TactileType.Link.sp,
       fontWeight = FontWeight.W500,
-      letterSpacing = 1.5.sp,
+      letterSpacing = TactileType.TrackingLabel.sp,
       textDecoration = TextDecoration.Underline,
       maxLines = 1,
     )
@@ -333,19 +317,24 @@ internal fun SolidAction(
   val haptics = LocalHapticFeedback.current
   val interaction = remember { MutableInteractionSource() }
   val pressed by interaction.collectIsPressedAsState()
+  val reduceMotion = rememberReduceMotion()
+  var focused by remember { mutableStateOf(false) }
+  val shape = RoundedCornerShape(2.dp)
   val alpha by
     animateFloatAsState(
       targetValue = if (pressed) 0.84f else 1f,
-      animationSpec = spring(stiffness = Spring.StiffnessHigh),
+      animationSpec = if (reduceMotion) snap() else spring(stiffness = Spring.StiffnessHigh),
       label = "actionAlpha",
     )
   Box(
     modifier =
       modifier
         .fillMaxWidth()
-        .heightIn(min = 46.dp)
-        .clip(RoundedCornerShape(2.dp))
+        .heightIn(min = 48.dp)
+        .clip(shape)
+        .onFocusChanged { focused = it.isFocused }
         .background(fill.copy(alpha = alpha))
+        .then(if (focused) Modifier.border(1.5.dp, Tactile.cream, shape) else Modifier)
         .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = label) {
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           onClick()
@@ -357,9 +346,9 @@ internal fun SolidAction(
       text = label,
       color = contentColor,
       fontFamily = JetBrainsMono,
-      fontSize = 10.5.sp,
+      fontSize = TactileType.Action.sp,
       fontWeight = FontWeight.W700,
-      letterSpacing = 2.2.sp,
+      letterSpacing = TactileType.TrackingButton.sp,
       textAlign = TextAlign.Center,
     )
   }
@@ -401,12 +390,23 @@ internal fun HatchControl(
   val lit = tone == FaceTone.LIT || tone == FaceTone.THIN
   val onFace = if (lit) Tactile.warmWhite else Tactile.ink
   val haptics = LocalHapticFeedback.current
+  // The dial is a fixed physical object: cap its internal type at 135% so the word and hint stay
+  // inside the face at 200% font scale while the rest of the screen keeps scaling normally.
+  val fontScale = LocalDensity.current.fontScale
+  val textScale = fontScale.coerceAtMost(1.35f) / fontScale
   val interaction = remember { MutableInteractionSource() }
   val pressed by interaction.collectIsPressedAsState()
+  val reduceMotion = rememberReduceMotion()
+  var focused by remember { mutableStateOf(false) }
   val sink by
     animateFloatAsState(
       targetValue = if (pressed) 1f else 0f,
-      animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+      animationSpec =
+        if (reduceMotion) {
+          snap()
+        } else {
+          spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)
+        },
       label = "controlSink",
     )
   val retryTarget =
@@ -421,7 +421,12 @@ internal fun HatchControl(
   val retrySweep by
     animateFloatAsState(
       targetValue = retryTarget,
-      animationSpec = tween(durationMillis = 1000, easing = LinearEasing),
+      animationSpec =
+        if (reduceMotion) {
+          snap()
+        } else {
+          tween(durationMillis = 1000, easing = LinearEasing)
+        },
       label = "retryArc",
     )
   val retryProgress = if (phase == Phase.RETRYING) retrySweep else null
@@ -434,7 +439,13 @@ internal fun HatchControl(
     }
 
   Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
-    if (lit) BreathingHalo(if (tone == FaceTone.THIN) Tactile.olive else Tactile.clay, diameter * 1.19f)
+    if (lit) {
+      BreathingHalo(
+        color = if (tone == FaceTone.THIN) Tactile.olive else Tactile.clay,
+        size = diameter * 1.19f,
+        reduceMotion = reduceMotion,
+      )
+    }
     Box(
       modifier =
         Modifier
@@ -447,7 +458,7 @@ internal fun HatchControl(
           },
       contentAlignment = Alignment.Center,
     ) {
-      Canvas(Modifier.matchParentSize()) { drawControlFace(tone, sink, retryProgress) }
+      Canvas(Modifier.matchParentSize()) { drawControlFace(tone, sink, retryProgress, focused) }
       Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
           text = centerWord,
@@ -456,11 +467,11 @@ internal fun HatchControl(
           fontStyle = FontStyle.Italic,
           fontSize =
             when {
-              diameter < 218.dp -> 42.sp
-              centerWord.length > 5 -> 40.sp
-              else -> 50.sp
+              diameter < 218.dp -> (TactileType.DialWordCompact * textScale).sp
+              centerWord.length > 5 -> (TactileType.DialWordTight * textScale).sp
+              else -> (TactileType.DialWord * textScale).sp
             },
-          lineHeight = 50.sp,
+          lineHeight = (TactileType.DialWord * textScale).sp,
         )
         Spacer(Modifier.height(9.dp))
         Box(Modifier.width(24.dp).height(1.dp).background(onFace.copy(alpha = 0.5f)))
@@ -469,9 +480,9 @@ internal fun HatchControl(
           text = centerHint,
           color = onFace.copy(alpha = if (lit) 0.95f else 1f),
           fontFamily = JetBrainsMono,
-          fontSize = 9.sp,
+          fontSize = (TactileType.DialHint * textScale).sp,
           fontWeight = FontWeight.W500,
-          letterSpacing = 1.4.sp,
+          letterSpacing = TactileType.TrackingLabel.sp,
           maxLines = 1,
         )
       }
@@ -480,6 +491,7 @@ internal fun HatchControl(
           Modifier
             .matchParentSize()
             .clip(CircleShape)
+            .onFocusChanged { focused = it.isFocused }
             .semantics { contentDescription = actionLabel }
             .clickable(
               interactionSource = interaction,
@@ -498,19 +510,28 @@ internal fun HatchControl(
 
 /** Slow breathing light behind the control. The one infinite animation on screen. */
 @Composable
-private fun BreathingHalo(color: Color, size: Dp = HaloDiameter) {
-  val transition = rememberInfiniteTransition(label = "halo")
-  val breath by
-    transition.animateFloat(
-      initialValue = 0f,
-      targetValue = 1f,
-      animationSpec =
-        infiniteRepeatable(
-          animation = tween(durationMillis = 4600, easing = FastOutSlowInEasing),
-          repeatMode = RepeatMode.Reverse,
-        ),
-      label = "breath",
-    )
+private fun BreathingHalo(color: Color, size: Dp = HaloDiameter, reduceMotion: Boolean) {
+  if (reduceMotion) {
+    Halo(color = color, breath = 0.55f, size = size)
+  } else {
+    val transition = rememberInfiniteTransition(label = "halo")
+    val breath by
+      transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec =
+          infiniteRepeatable(
+            animation = tween(durationMillis = 4600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+          ),
+        label = "breath",
+      )
+    Halo(color = color, breath = breath, size = size)
+  }
+}
+
+@Composable
+private fun Halo(color: Color, breath: Float, size: Dp) {
   Canvas(Modifier.size(size)) {
     val center = Offset(this.size.width / 2f, this.size.height / 2f)
     val radius = this.size.minDimension / 2f
@@ -532,7 +553,7 @@ private fun BreathingHalo(color: Color, size: Dp = HaloDiameter) {
   }
 }
 
-private fun DrawScope.drawControlFace(tone: FaceTone, sink: Float, retryProgress: Float?) {
+private fun DrawScope.drawControlFace(tone: FaceTone, sink: Float, retryProgress: Float?, focused: Boolean) {
   val center = Offset(size.width / 2f, size.height / 2f)
   val rimR = size.minDimension / 2f - 2.dp.toPx()
   val faceR = rimR * 0.862f
@@ -613,6 +634,16 @@ private fun DrawScope.drawControlFace(tone: FaceTone, sink: Float, retryProgress
     center = Offset(center.x, center.y - rimR * 0.955f),
   )
 
+  // Keyboard / switch focus: a clay ring inside the rim, clear of the retry arc.
+  if (focused) {
+    drawCircle(
+      color = Tactile.clayInk,
+      radius = rimR - 5.dp.toPx(),
+      center = center,
+      style = Stroke(2.5.dp.toPx()),
+    )
+  }
+
   // Retry countdown: a dashed, hand-drawn ring draining with the backoff.
   if (retryProgress != null) {
     val ringR = rimR * 0.999f
@@ -641,7 +672,7 @@ private fun DrawScope.drawControlFace(tone: FaceTone, sink: Float, retryProgress
 private val LetterpressTitle =
   TextStyle(
     fontFamily = InstrumentSerif,
-    fontSize = 26.sp,
+    fontSize = TactileType.NoticeTitle.sp,
     lineHeight = 28.sp,
     color = Tactile.ink,
     shadow = Shadow(color = Color(0x2E2B261E), offset = Offset(0.6f, 1.3f), blurRadius = 0.5f),
@@ -667,8 +698,8 @@ internal fun LetterpressNotice(
   ) {
     Column {
       Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        MicroLabel("CLOUDFLARE ACCESS", color = Tactile.clayInk, size = 9f, spacing = 1.7f)
-        MicroLabel("ONE-TIME CODE", color = Tactile.ink.copy(alpha = 0.42f), size = 9f, spacing = 1.7f)
+        MicroLabel("CLOUDFLARE ACCESS", color = Tactile.clayInk, size = TactileType.Docket, spacing = TactileType.TrackingLabel)
+        MicroLabel("ONE-TIME CODE", color = Tactile.ink.copy(alpha = Tactile.Muted), size = TactileType.Docket, spacing = TactileType.TrackingLabel)
       }
       Spacer(Modifier.height(8.dp))
       Rule(color = Tactile.ink.copy(alpha = 0.32f))
@@ -677,7 +708,7 @@ internal fun LetterpressNotice(
       Spacer(Modifier.height(10.dp))
       Text(text = title, style = LetterpressTitle)
       Spacer(Modifier.height(5.dp))
-      Text(body, color = Tactile.ink.copy(alpha = 0.76f), fontFamily = Inter, fontSize = 12.5.sp, lineHeight = 17.sp)
+      Text(body, color = Tactile.ink.copy(alpha = 0.76f), fontFamily = Inter, fontSize = TactileType.NoticeBody.sp, lineHeight = TactileType.NoticeBodyLine.sp)
       Spacer(Modifier.height(10.dp))
       SolidAction(label = cta, onClick = onCta)
     }
@@ -709,15 +740,15 @@ internal fun StampNotice(
     ) {
       Column {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-          MicroLabel("A NOTE FROM THE EDGE", color = Tactile.clayInk, size = 9f, spacing = 1.7f)
-          MicroLabel(tag, color = Tactile.ink.copy(alpha = 0.4f), size = 8.5f, spacing = 1.4f)
+          MicroLabel("A NOTE FROM THE EDGE", color = Tactile.clayInk, size = TactileType.Docket, spacing = TactileType.TrackingLabel)
+          MicroLabel(tag, color = Tactile.ink.copy(alpha = Tactile.Muted), size = TactileType.Meta, spacing = TactileType.TrackingTight)
         }
         Spacer(Modifier.height(8.dp))
         Rule(color = Tactile.clayInk.copy(alpha = 0.5f), thickness = 2.dp)
         Spacer(Modifier.height(10.dp))
-        Text(text = title, style = LetterpressTitle.copy(fontSize = 23.sp, lineHeight = 25.sp))
+        Text(text = title, style = LetterpressTitle.copy(fontSize = TactileType.StampTitle.sp, lineHeight = 25.sp))
         Spacer(Modifier.height(5.dp))
-        Text(body, color = Tactile.ink.copy(alpha = 0.78f), fontFamily = Inter, fontSize = 12.5.sp, lineHeight = 17.sp)
+        Text(body, color = Tactile.ink.copy(alpha = 0.78f), fontFamily = Inter, fontSize = TactileType.NoticeBody.sp, lineHeight = TactileType.NoticeBodyLine.sp)
         Spacer(Modifier.height(10.dp))
         SolidAction(label = cta, onClick = onCta, fill = Tactile.clayInk, contentColor = Tactile.warmWhite)
         if (!retryable) {
@@ -725,12 +756,12 @@ internal fun StampNotice(
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
               text = "this one needs a hand in",
-              color = Tactile.ink.copy(alpha = 0.55f),
+              color = Tactile.ink.copy(alpha = Tactile.Muted),
               fontFamily = InstrumentSerif,
               fontStyle = FontStyle.Italic,
-              fontSize = 14.sp,
+              fontSize = TactileType.Helper.sp,
             )
-            UnderlineLink("SETTINGS", onSettings, color = Tactile.ink.copy(alpha = 0.7f))
+            UnderlineLink("SETTINGS", onSettings, color = Tactile.ink.copy(alpha = Tactile.Muted))
           }
         }
       }

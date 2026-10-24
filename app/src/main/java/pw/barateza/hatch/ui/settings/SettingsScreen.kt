@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +17,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -49,8 +55,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -60,11 +73,8 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import pw.barateza.hatch.model.SshAuthMode
 import pw.barateza.hatch.model.TunnelConfig
-import pw.barateza.hatch.theme.HatchPalette
 import pw.barateza.hatch.theme.HatchTheme
-import pw.barateza.hatch.theme.Inter
-import pw.barateza.hatch.theme.JetBrainsMono
-import pw.barateza.hatch.theme.SpaceGrotesk
+import pw.barateza.hatch.ui.identity.SignalKit
 
 @Composable
 fun SettingsScreen(
@@ -73,6 +83,7 @@ fun SettingsScreen(
   onForgetHostKey: () -> Unit,
   onSave: (TunnelConfig) -> Unit,
   onClose: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   var draft by remember(config) { mutableStateOf(config) }
   var showSecrets by remember { mutableStateOf(false) }
@@ -92,7 +103,15 @@ fun SettingsScreen(
       remoteHost.isNotBlank()
 
   HatchTheme(darkTheme = true) {
-    Surface(modifier = Modifier.fillMaxSize(), color = HatchPalette.Ink) {
+    Surface(
+      modifier =
+        modifier
+          .fillMaxSize()
+          .semantics { paneTitle = "Settings" }
+          // The sheet is opaque: swallow taps on blank space so they cannot reach the switch behind.
+          .pointerInput(Unit) { detectTapGestures { } },
+      color = SignalKit.field,
+    ) {
       Column(
         modifier =
           Modifier
@@ -108,21 +127,21 @@ fun SettingsScreen(
           Column(Modifier.weight(1f)) {
             Text(
               "Settings",
-              color = Color(0xFFF2F5FA),
-              fontFamily = SpaceGrotesk,
+              color = SignalKit.paper,
+              fontFamily = SignalKit.sans,
               fontWeight = FontWeight.W600,
               fontSize = 34.sp,
               letterSpacing = (-1).sp,
             )
             Text(
-              "Tactile · changes apply on next connect",
-              color = HatchPalette.Fog,
-              fontFamily = Inter,
+              "Changes apply on next connect",
+              color = SignalKit.muted,
+              fontFamily = SignalKit.sans,
               fontSize = 12.sp,
             )
           }
           IconButton(onClick = onClose) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close settings", tint = HatchPalette.Fog)
+            Icon(Icons.Rounded.Close, contentDescription = "Close settings", tint = SignalKit.muted)
           }
         }
 
@@ -179,9 +198,9 @@ fun SettingsScreen(
         }
         Text(
           "Binds 127.0.0.1:$localPort only. Open http://127.0.0.1:$localPort while the tunnel is live.",
-          color = HatchPalette.Fog,
-          fontFamily = JetBrainsMono,
-          fontSize = 10.sp,
+          color = SignalKit.muted,
+          fontFamily = SignalKit.sans,
+          fontSize = 10.5.sp,
           lineHeight = 15.sp,
         )
 
@@ -194,17 +213,17 @@ fun SettingsScreen(
           keyboardType = KeyboardType.Uri,
         )
         Text(
-          "When set, VISIT THE HATCH opens this URL. dsh web prints a fresh token at startup; " +
+          "When set, OPEN IN BROWSER opens this URL. dsh web prints a fresh token at startup; " +
             "the login cookie lasts 30 days, after which a new token URL is needed. Stored " +
             "encrypted with an Android Keystore key.",
-          color = HatchPalette.Fog,
-          fontFamily = Inter,
-          fontSize = 10.sp,
+          color = SignalKit.muted,
+          fontFamily = SignalKit.sans,
+          fontSize = 10.5.sp,
           lineHeight = 15.sp,
         )
 
         Section("SSH AUTHENTICATION")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
           AuthChip("Private key", draft.authMode == SshAuthMode.KEY, Modifier.weight(1f)) {
             draft = draft.copy(authMode = SshAuthMode.KEY)
           }
@@ -221,7 +240,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().height(130.dp),
             label = { Text("OpenSSH / PEM private key") },
             placeholder = { Text("-----BEGIN OPENSSH PRIVATE KEY-----", fontSize = 11.sp) },
-            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = JetBrainsMono, fontSize = 11.sp, lineHeight = 15.sp),
+            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = SignalKit.sans, fontSize = 11.sp, lineHeight = 15.sp),
             visualTransformation = keyMask,
             shape = RoundedCornerShape(14.dp),
             colors = fieldColors(),
@@ -237,9 +256,9 @@ fun SettingsScreen(
           )
           Text(
             "Paste an RSA or ECDSA key. Ed25519 keys depend on the device's crypto providers — a real build must bundle a supported provider.",
-            color = HatchPalette.Fog,
-            fontFamily = Inter,
-            fontSize = 10.sp,
+            color = SignalKit.muted,
+            fontFamily = SignalKit.sans,
+            fontSize = 10.5.sp,
             lineHeight = 15.sp,
           )
         } else {
@@ -261,9 +280,9 @@ fun SettingsScreen(
         Section("SSH HOST KEY")
         Text(
           hostKeyFingerprint ?: "No host key pinned yet. The next connection will show a fingerprint for approval.",
-          color = if (hostKeyFingerprint == null) HatchPalette.Fog else HatchPalette.Mint,
-          fontFamily = JetBrainsMono,
-          fontSize = 10.sp,
+          color = if (hostKeyFingerprint == null) SignalKit.muted else SignalKit.accent,
+          fontFamily = SignalKit.sans,
+          fontSize = 10.5.sp,
           lineHeight = 15.sp,
         )
         if (hostKeyFingerprint != null) {
@@ -272,7 +291,8 @@ fun SettingsScreen(
             title = "Forget pinned key",
             subtitle = "The next connection will ask you to approve the host again. Use only after a planned server rekey.",
             action = "FORGET",
-            onClick = onForgetHostKey,
+            onAction = onForgetHostKey,
+            actionDescription = "Forget pinned host key",
           )
         }
 
@@ -313,8 +333,8 @@ fun SettingsScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
           Text(
             "Jitter",
-            color = Color(0xFFD7DEE9),
-            fontFamily = Inter,
+            color = SignalKit.mutedStrong,
+            fontFamily = SignalKit.sans,
             fontSize = 13.sp,
             modifier = Modifier.width(70.dp),
           )
@@ -323,21 +343,21 @@ fun SettingsScreen(
             onValueChange = { draft = draft.copy(jitter = it) },
             valueRange = 0f..0.8f,
             modifier = Modifier.weight(1f),
-            colors = SliderDefaults.colors(thumbColor = HatchPalette.Mint, activeTrackColor = HatchPalette.Mint),
+            colors = SliderDefaults.colors(thumbColor = SignalKit.accent, activeTrackColor = SignalKit.accent),
           )
           Text(
             "${(draft.jitter * 100).toInt()}%",
-            color = HatchPalette.Mint,
-            fontFamily = JetBrainsMono,
+            color = SignalKit.accent,
+            fontFamily = SignalKit.sans,
             fontSize = 12.sp,
             modifier = Modifier.width(44.dp),
           )
         }
         Text(
           "Delay curve: ${curvePreview(draft)}",
-          color = HatchPalette.Fog,
-          fontFamily = JetBrainsMono,
-          fontSize = 10.sp,
+          color = SignalKit.muted,
+          fontFamily = SignalKit.sans,
+          fontSize = 10.5.sp,
         )
         ToggleRow(
           title = "Adaptive link tuning",
@@ -353,20 +373,22 @@ fun SettingsScreen(
           action = "ALLOW",
           // The runtime prompt happens automatically on first real connect. This button goes to
           // app notification settings, which also works when the permission was denied twice.
-          onClick = { openNotificationSettings(context) },
+          onAction = { openNotificationSettings(context) },
+          actionDescription = "Allow tunnel notifications",
         )
         KeepAliveRow(
           title = "Battery optimization",
           subtitle = "Allow Hatch to run unrestricted. Some OEMs also require an app-level battery setting.",
           action = "ALLOW",
-          onClick = { requestIgnoreBatteryOptimizations(context) },
+          onAction = { requestIgnoreBatteryOptimizations(context) },
+          actionDescription = "Allow unrestricted battery use",
         )
         Text(
           "Hatch runs a foreground service with a partial wake lock and reconnects after being " +
             "killed. Extreme battery saver or an OEM battery manager can still suspend the radio.",
-          color = HatchPalette.Fog,
-          fontFamily = Inter,
-          fontSize = 10.sp,
+          color = SignalKit.muted,
+          fontFamily = SignalKit.sans,
+          fontSize = 10.5.sp,
           lineHeight = 15.sp,
         )
         Spacer(Modifier.height(10.dp))
@@ -388,15 +410,15 @@ fun SettingsScreen(
           enabled = valid,
           modifier = Modifier.fillMaxWidth().height(54.dp),
           shape = RoundedCornerShape(18.dp),
-          colors = ButtonDefaults.buttonColors(containerColor = HatchPalette.Mint, contentColor = Color(0xFF04130E)),
+          colors = ButtonDefaults.buttonColors(containerColor = SignalKit.accent, contentColor = SignalKit.onPaper),
         ) {
-          Text("Save and close", fontFamily = Inter, fontWeight = FontWeight.W600, fontSize = 15.sp)
+          Text("Save and close", fontFamily = SignalKit.sans, fontWeight = FontWeight.W600, fontSize = 15.sp)
         }
         Text(
-          "Hatch 0.3.0 · credentials and tokens encrypted with Android Keystore; host key pinned.",
-          color = HatchPalette.Fog.copy(alpha = 0.7f),
-          fontFamily = JetBrainsMono,
-          fontSize = 9.sp,
+          "Hatch 0.4.0 · credentials and tokens encrypted with Android Keystore; host key pinned.",
+          color = SignalKit.muted,
+          fontFamily = SignalKit.sans,
+          fontSize = 10.5.sp,
           modifier = Modifier.padding(top = 10.dp, bottom = 26.dp),
         )
       }
@@ -408,9 +430,9 @@ fun SettingsScreen(
 private fun Section(title: String) {
   Text(
     title,
-    color = HatchPalette.Mint.copy(alpha = 0.7f),
-    fontFamily = JetBrainsMono,
-    fontSize = 10.sp,
+    color = SignalKit.accent.copy(alpha = 0.7f),
+    fontFamily = SignalKit.sans,
+    fontSize = 10.5.sp,
     letterSpacing = 1.6.sp,
     modifier = Modifier.padding(top = 26.dp, bottom = 10.dp),
   )
@@ -434,7 +456,7 @@ private fun Field(
     placeholder = { Text(placeholder, fontSize = 12.sp) },
     singleLine = true,
     shape = RoundedCornerShape(14.dp),
-    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = 14.sp),
+    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = SignalKit.sans, fontSize = 14.sp),
     visualTransformation = visualTransformation,
     keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
     colors = fieldColors(),
@@ -445,15 +467,15 @@ private fun Field(
 @Composable
 private fun fieldColors() =
   OutlinedTextFieldDefaults.colors(
-    focusedTextColor = Color(0xFFF2F5FA),
-    unfocusedTextColor = Color(0xFFD7DEE9),
-    focusedBorderColor = HatchPalette.Mint.copy(alpha = 0.8f),
-    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-    focusedLabelColor = HatchPalette.Mint,
-    unfocusedLabelColor = HatchPalette.Fog,
-    cursorColor = HatchPalette.Mint,
-    focusedContainerColor = Color.White.copy(alpha = 0.03f),
-    unfocusedContainerColor = Color.White.copy(alpha = 0.02f),
+    focusedTextColor = SignalKit.paper,
+    unfocusedTextColor = SignalKit.mutedStrong,
+    focusedBorderColor = SignalKit.accent.copy(alpha = 0.8f),
+    unfocusedBorderColor = SignalKit.hairline,
+    focusedLabelColor = SignalKit.accent,
+    unfocusedLabelColor = SignalKit.muted,
+    cursorColor = SignalKit.accent,
+    focusedContainerColor = SignalKit.surface,
+    unfocusedContainerColor = SignalKit.surface,
   )
 
 @Composable
@@ -467,23 +489,25 @@ private fun ToggleRow(
     modifier =
       Modifier
         .fillMaxWidth()
+        .toggleable(value = checked, onValueChange = onChange, role = Role.Switch)
         .padding(vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(Modifier.weight(1f)) {
-      Text(title, color = Color(0xFFE7ECF4), fontFamily = Inter, fontWeight = FontWeight.W500, fontSize = 14.sp)
-      Text(subtitle, color = HatchPalette.Fog, fontFamily = Inter, fontSize = 11.sp, lineHeight = 15.sp)
+      Text(title, color = SignalKit.body, fontFamily = SignalKit.sans, fontWeight = FontWeight.W500, fontSize = 14.sp)
+      Text(subtitle, color = SignalKit.muted, fontFamily = SignalKit.sans, fontSize = 11.sp, lineHeight = 15.sp)
     }
     Switch(
       checked = checked,
-      onCheckedChange = onChange,
+      onCheckedChange = null,
+      modifier = Modifier.clearAndSetSemantics { },
       colors =
         SwitchDefaults.colors(
-          checkedThumbColor = Color(0xFF04130E),
-          checkedTrackColor = HatchPalette.Mint,
-          uncheckedThumbColor = HatchPalette.Fog,
-          uncheckedTrackColor = Color.White.copy(alpha = 0.08f),
-          uncheckedBorderColor = Color.White.copy(alpha = 0.14f),
+          checkedThumbColor = SignalKit.onPaper,
+          checkedTrackColor = SignalKit.accent,
+          uncheckedThumbColor = SignalKit.muted,
+          uncheckedTrackColor = SignalKit.track,
+          uncheckedBorderColor = SignalKit.hairline,
         ),
     )
   }
@@ -494,14 +518,16 @@ private fun AuthChip(label: String, selected: Boolean, modifier: Modifier = Modi
   Box(
     modifier =
       modifier
-        .clickable(onClick = onClick)
+        .heightIn(min = 48.dp)
+        .clip(RoundedCornerShape(12.dp))
+        .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
         .background(
-          if (selected) HatchPalette.Mint.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.03f),
+          if (selected) SignalKit.accent.copy(alpha = 0.16f) else SignalKit.surface,
           RoundedCornerShape(12.dp),
         )
         .border(
           1.dp,
-          if (selected) HatchPalette.Mint.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.10f),
+          if (selected) SignalKit.accent.copy(alpha = 0.6f) else SignalKit.hairline,
           RoundedCornerShape(12.dp),
         )
         .padding(vertical = 11.dp),
@@ -509,8 +535,8 @@ private fun AuthChip(label: String, selected: Boolean, modifier: Modifier = Modi
   ) {
     Text(
       label,
-      color = if (selected) HatchPalette.Mint else Color(0xFFD7DEE9),
-      fontFamily = Inter,
+      color = if (selected) SignalKit.accent else SignalKit.mutedStrong,
+      fontFamily = SignalKit.sans,
       fontSize = 12.sp,
       fontWeight = if (selected) FontWeight.W600 else FontWeight.W400,
     )
@@ -531,35 +557,56 @@ private fun StepperRow(
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(Modifier.weight(1f)) {
-      Text(title, color = Color(0xFFE7ECF4), fontFamily = Inter, fontSize = 14.sp)
-      Text(subtitle, color = HatchPalette.Fog, fontFamily = Inter, fontSize = 11.sp)
+      Text(title, color = SignalKit.body, fontFamily = SignalKit.sans, fontSize = 14.sp)
+      Text(subtitle, color = SignalKit.muted, fontFamily = SignalKit.sans, fontSize = 11.sp)
     }
-    StepperButton("−") { onChange((value - step).coerceIn(range.first, range.last)) }
+    StepperButton("−", "Decrease $title") { onChange((value - step).coerceIn(range.first, range.last)) }
     Text(
       value.toString(),
-      color = HatchPalette.Mint,
-      fontFamily = JetBrainsMono,
+      color = SignalKit.accent,
+      fontFamily = SignalKit.sans,
       fontSize = 14.sp,
       modifier = Modifier.width(46.dp),
       textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
-    StepperButton("+") { onChange((value + step).coerceIn(range.first, range.last)) }
+    StepperButton("+", "Increase $title") { onChange((value + step).coerceIn(range.first, range.last)) }
   }
 }
 
 @Composable
-private fun StepperButton(label: String, onClick: () -> Unit) {
+private fun StepperButton(label: String, description: String, onClickAction: () -> Unit) {
   Box(
     modifier =
       Modifier
-        .width(34.dp)
-        .height(34.dp)
-        .clickable(onClick = onClick)
-        .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
-        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(10.dp)),
+        .size(48.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .clickable(role = Role.Button, onClick = onClickAction)
+        .clearAndSetSemantics {
+          contentDescription = description
+          role = Role.Button
+          onClick(label = description) {
+            onClickAction()
+            true
+          }
+        },
     contentAlignment = Alignment.Center,
   ) {
-    Text(label, color = Color(0xFFE7ECF4), fontFamily = Inter, fontSize = 16.sp)
+    Box(
+      modifier =
+        Modifier
+          .size(34.dp)
+          .background(SignalKit.surface, RoundedCornerShape(10.dp))
+          .border(1.dp, SignalKit.hairline, RoundedCornerShape(10.dp)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        label,
+        color = SignalKit.body,
+        fontFamily = SignalKit.sans,
+        fontSize = 16.sp,
+        modifier = Modifier.clearAndSetSemantics { },
+      )
+    }
   }
 }
 
@@ -577,33 +624,43 @@ private fun KeepAliveRow(
   title: String,
   subtitle: String,
   action: String,
-  onClick: () -> Unit,
+  onAction: () -> Unit,
+  actionDescription: String = action,
 ) {
   Row(
     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(Modifier.weight(1f)) {
-      Text(title, color = Color(0xFFE7ECF4), fontFamily = Inter, fontWeight = FontWeight.W500, fontSize = 14.sp)
-      Text(subtitle, color = HatchPalette.Fog, fontFamily = Inter, fontSize = 11.sp, lineHeight = 15.sp)
+      Text(title, color = SignalKit.body, fontFamily = SignalKit.sans, fontWeight = FontWeight.W500, fontSize = 14.sp)
+      Text(subtitle, color = SignalKit.muted, fontFamily = SignalKit.sans, fontSize = 11.sp, lineHeight = 15.sp)
     }
     Box(
       modifier =
         Modifier
-          .height(38.dp)
+          .heightIn(min = 48.dp)
           .clip(RoundedCornerShape(50))
-          .background(HatchPalette.Mint.copy(alpha = 0.12f))
-          .border(1.dp, HatchPalette.Mint.copy(alpha = 0.35f), RoundedCornerShape(50))
-          .clickable(onClick = onClick)
+          .background(SignalKit.accent.copy(alpha = 0.12f))
+          .border(1.dp, SignalKit.accent.copy(alpha = 0.35f), RoundedCornerShape(50))
+          .clickable(role = Role.Button, onClick = onAction)
+          .clearAndSetSemantics {
+            contentDescription = actionDescription
+            role = Role.Button
+            onClick(label = actionDescription) {
+              onAction()
+              true
+            }
+          }
           .padding(horizontal = 14.dp),
       contentAlignment = Alignment.Center,
     ) {
       Text(
         action,
-        color = HatchPalette.Mint,
-        fontFamily = JetBrainsMono,
-        fontSize = 10.sp,
+        color = SignalKit.accent,
+        fontFamily = SignalKit.sans,
+        fontSize = 10.5.sp,
         letterSpacing = 1.2.sp,
+        modifier = Modifier.clearAndSetSemantics { },
       )
     }
   }

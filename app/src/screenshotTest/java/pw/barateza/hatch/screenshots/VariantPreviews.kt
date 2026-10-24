@@ -139,3 +139,23 @@ fun TactileAuthPreview() = PreviewFrame(Variant.TACTILE, Phase.NEEDS_AUTH)
 @Preview(name = "tactile-error", device = PHONE, showBackground = true)
 @Composable
 fun TactileErrorPreview() = PreviewFrame(Variant.TACTILE, Phase.ERROR)
+
+@PreviewTest
+@Preview(name = "tactile-error-short", device = "spec:width=1080px,height=2240px,dpi=420", showBackground = true)
+@Composable
+fun TactileErrorShortPreview() = PreviewFrame(Variant.TACTILE, Phase.ERROR)
+
+@PreviewTest
+@Preview(name = "tactile-landscape", device = "spec:width=2400px,height=1080px,dpi=420", showBackground = true)
+@Composable
+fun TactileLandscapePreview() = PreviewFrame(Variant.TACTILE, Phase.CONNECTED)
+
+@PreviewTest
+@Preview(name = "tactile-tablet", device = "spec:width=2560px,height=1600px,dpi=320", showBackground = true)
+@Composable
+fun TactileTabletPreview() = PreviewFrame(Variant.TACTILE, Phase.CONNECTED)
+
+@PreviewTest
+@Preview(name = "tactile-large-text", device = PHONE, fontScale = 2f, showBackground = true)
+@Composable
+fun TactileLargeTextPreview() = PreviewFrame(Variant.TACTILE, Phase.IDLE)

@@ -9,19 +9,24 @@ The endpoint can be a direct SSH server or an SSH service published through Clou
 (email one-time code). A Tailscale-only host is also supported, with a preflight warning when the
 phone looks disconnected from Tailscale.
 
-**Status: 0.3.0 alpha.** The security baseline is implemented and tested. Background/OEM
+**Status: 0.4.0 alpha.** The security baseline is implemented and tested. Background/OEM
 reliability and store distribution are not finished. This is a personal-scale project, not a
 managed VPN product.
 
 Hatch is not affiliated with Cloudflare, Tailscale, or any harness vendor.
 
-The three-direction UI exploration that led to Tactile is documented in
-[`docs/design-history.md`](docs/design-history.md).
+The UI exploration — including the identity round that replaced Tactile with SIGNAL — is documented
+in [`docs/design-history.md`](docs/design-history.md). Accessibility, adaptive-layout, typography and
+runtime changes after 0.3.0 are listed under [0.4.0](CHANGELOG.md#040--2026-10-24).
 
 <p align="center">
-  <img src="docs/screenshots/tactile-idle.png" width="240" alt="Hatch idle: one large open control">
-  <img src="docs/screenshots/tactile-connected.png" width="240" alt="Hatch connected: local forward is live">
-  <img src="docs/screenshots/tactile-auth.png" width="240" alt="Hatch waiting for a Cloudflare Access sign-in">
+  <img src="docs/screenshots/signal-idle.png" width="220" alt="Hatch idle: carrier board with the state word and the single switch">
+  <img src="docs/screenshots/signal-connected.png" width="220" alt="Hatch connected: the carrier line solid and the local forward open">
+  <img src="docs/screenshots/signal-auth.png" width="220" alt="Hatch waiting for a Cloudflare Access sign-in">
+  <img src="docs/screenshots/signal-retrying.png" width="220" alt="Hatch retrying: the carrier line dashed, the next attempt counts down">
+</p>
+<p align="center">
+  <img src="docs/screenshots/signal-landscape.png" width="520" alt="Hatch in landscape: destination and state on the left, carrier and switch on the right">
 </p>
 
 ## What it does
@@ -35,6 +40,10 @@ The three-direction UI exploration that led to Tactile is documented in
   waits for connectivity instead of burning attempts, and adapts keepalive/probe cadence on a
   poor link.
 - Keeps a live tunnel in a foreground service with an ongoing notification.
+- Adapts to landscape and windows 600 dp wide or wider with a two-pane layout; above 140% font
+  scale the portrait poster becomes a scrollable column.
+- Meets 48 dp touch targets, exposes TalkBack labels, roles and live-region status, supports
+  hardware-keyboard focus, and honors Android's Reduce Motion setting.
 - Pins the SSH host key on first use and refuses to continue when it changes.
 - Encrypts SSH keys, passwords, Access JWTs, and an optional harness token URL with an Android
   Keystore AES-GCM key.
@@ -146,7 +155,7 @@ Release signing and versioning: [`docs/release.md`](docs/release.md).
 ## Project layout
 
 ```
-app/      Compose UI (Tactile), settings, auth WebView, foreground service, controller
+app/      Compose UI (SIGNAL), settings, auth WebView, foreground service, controller
 engine/   SSH-over-WebSocket transport, Access token handling, host-key pinning, retry/telemetry
 docs/     threat model, release process, design history, privacy, screenshots
 ```
@@ -163,8 +172,10 @@ docs/     threat model, release process, design history, privacy, screenshots
 - `specialUse` foreground service and battery-optimization exemption are appropriate for a
   sideloaded build; Google Play distribution would require declarations and a privacy review.
 - The Tailscale check is a heuristic, not proof of tailnet membership.
-- The UI is English-only and designed around a 411×914 dp phone; larger screens and
-  accessibility work are incomplete.
+- The UI is English-only. Layouts are verified on 411×914 dp and 411×853 dp phones, 2400×1080
+  landscape, a 2560×1600 tablet render, and 200% font scale. Physical tablets, foldables, and a
+  full TalkBack pass on hardware are still untested.
+- No user-selectable dark theme; the main screen is always cream paper.
 
 ## Contributing
 

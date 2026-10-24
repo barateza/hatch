@@ -6,20 +6,25 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+/**
+ * The shipped identity is SIGNAL: a matte black board, paper-white signal, amber for a degraded
+ * carrier and a dry red for faults. Material defaults follow it so any stock component
+ * (dialogs, sheets) lands in the same world.
+ */
 private val DarkScheme =
   darkColorScheme(
-    primary = HatchPalette.Mint,
-    onPrimary = Color(0xFF04130E),
-    secondary = HatchPalette.Violet,
-    tertiary = HatchPalette.Coral,
-    background = HatchPalette.Ink,
-    onBackground = Color(0xFFE8EDF4),
-    surface = HatchPalette.InkSoft,
-    onSurface = Color(0xFFE8EDF4),
-    surfaceVariant = Color(0xFF141B25),
-    onSurfaceVariant = HatchPalette.Fog,
-    outline = HatchPalette.Line,
-    error = HatchPalette.Coral,
+    primary = Color(0xFFF1F0EA),
+    onPrimary = Color(0xFF101211),
+    secondary = Color(0xFFC98A2E),
+    tertiary = Color(0xFF8A8C88),
+    background = Color(0xFF101211),
+    onBackground = Color(0xFFDCDBD5),
+    surface = Color(0xFF191C1B),
+    onSurface = Color(0xFFF1F0EA),
+    surfaceVariant = Color(0xFF232624),
+    onSurfaceVariant = Color(0xFFB9B8B2),
+    outline = Color(0xFF2F332F),
+    error = Color(0xFFD05C4A),
   )
 
 private val LightScheme =

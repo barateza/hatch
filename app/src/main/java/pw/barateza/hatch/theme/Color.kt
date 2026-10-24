@@ -21,6 +21,15 @@ object HatchPalette {
   val Fog = Color(0xFF8A93A6)
   val Line = Color(0xFF1D2531)
 
+  // Shell text and surfaces (settings, auth)
+  val ShellText = Color(0xFFF2F5FA)
+  val ShellBody = Color(0xFFE7ECF4)
+  val ShellMuted = Color(0xFFD7DEE9)
+  val ShellOnMint = Color(0xFF04130E)
+  val ShellSurface = Color(0x0DFFFFFF)
+  val ShellHairline = Color(0x1FFFFFFF)
+  val ShellTrack = Color(0x14FFFFFF)
+
   // Grid direction
   val GridPaper = Color(0xFFF2F3EC)
   val GridInk = Color(0xFF10120E)

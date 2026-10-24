@@ -10,13 +10,14 @@ bundles the following components; their licenses apply to those components.
 | OkHttp / Okio | WebSocket carrier, HTTP probes | Apache License 2.0 | https://square.github.io/okhttp/ |
 | JSch (mwiede fork) | SSH client, local port forward | BSD 3-Clause | https://github.com/mwiede/jsch |
 | JUnit 4 | Tests only | Eclipse Public License 1.0 | https://junit.org/junit4/ |
-| Instrument Serif | UI typeface | SIL Open Font License 1.1 | https://fonts.google.com/specimen/Instrument+Serif |
+| Archivo | UI typeface (shipped identity) | SIL Open Font License 1.1 | https://fonts.google.com/specimen/Archivo |
+| Instrument Serif | Archived exploration typeface | SIL Open Font License 1.1 | https://fonts.google.com/specimen/Instrument+Serif |
 | Inter | UI typeface | SIL Open Font License 1.1 | https://fonts.google.com/specimen/Inter |
 | JetBrains Mono | UI typeface | SIL Open Font License 1.1 | https://fonts.google.com/specimen/JetBrains+Mono |
 | Space Grotesk | UI typeface | SIL Open Font License 1.1 | https://fonts.google.com/specimen/Space+Grotesk |
 
 The Apache License 2.0 text is in [`LICENSE`](LICENSE). The JSch BSD text is in
-[`licenses/JSch-BSD.txt`](licenses/JSch-BSD.txt). The four font license texts, including their
+[`licenses/JSch-BSD.txt`](licenses/JSch-BSD.txt). The font license texts, including their
 copyright lines, are in [`licenses/fonts/`](licenses/fonts/).
 
 Cloudflare Access is a service, not a bundled component. Tailscale, if installed, is a separate

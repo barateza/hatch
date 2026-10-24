@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -66,12 +67,13 @@ class TunnelController(
   private val demoEngine = DemoTunnelEngine()
   private val realEngine: TunnelEngine by lazy { realEngineFactory(appContext) }
 
-  private val _config = MutableStateFlow(settings.config)
+  private val _config = MutableStateFlow(settings.connectionConfig())
   private val _variant = MutableStateFlow(settings.variant)
   private val _settingsOpen = MutableStateFlow(false)
   private val _tailscalePrompt = MutableStateFlow<TailscaleCheck?>(null)
   private var pendingConnect: TunnelConfig? = null
   private var preflightJob: Job? = null
+  private var settingsLoadJob: Job? = null
 
   private val ticker =
     flow {
@@ -82,26 +84,32 @@ class TunnelController(
     }
 
   val ui: StateFlow<HatchUiState> =
-    combine(_config, _variant, ticker, _tailscalePrompt) { config, variant, now, tailscalePrompt ->
-        UiTick(config, variant, now, tailscalePrompt)
+    combine(_config, _variant, _tailscalePrompt) { config, variant, tailscalePrompt ->
+        UiBase(config, variant, tailscalePrompt)
       }
-      .flatMapLatest { tick ->
-        val config = tick.config
+      .flatMapLatest { base ->
+        val config = base.config
         val engine = engineFor(config)
-        engine.state.map { tunnel ->
-          HatchUiState(
-            config = config,
-            tunnel = tunnel.copy(localUrl = config.localUrl),
-            variant = tick.variant,
-            isDemo = config.demoMode,
-            nowMillis = tick.nowMillis,
-            tailscalePrompt = tick.tailscalePrompt,
-          )
+        engine.state.flatMapLatest { tunnel ->
+          // The clock only runs while a value on screen changes every second: the session
+          // duration and the retry countdown. Idle, auth and terminal states emit once.
+          val ticking = tunnel.isLive || tunnel.phase == Phase.RETRYING
+          val clock = if (ticking) ticker else flowOf(System.currentTimeMillis())
+          clock.map { now ->
+            HatchUiState(
+              config = config,
+              tunnel = tunnel.copy(localUrl = config.localUrl),
+              variant = base.variant,
+              isDemo = config.demoMode,
+              nowMillis = now,
+              tailscalePrompt = base.tailscalePrompt,
+            )
+          }
         }
       }
       .stateIn(
         scope,
-        SharingStarted.Eagerly,
+        SharingStarted.WhileSubscribed(5_000),
         HatchUiState(
           config = _config.value,
           tunnel = TunnelState(localUrl = _config.value.localUrl),
@@ -111,10 +119,9 @@ class TunnelController(
         ),
       )
 
-  private data class UiTick(
+  private data class UiBase(
     val config: TunnelConfig,
     val variant: Variant,
-    val nowMillis: Long,
     val tailscalePrompt: TailscaleCheck?,
   )
 
@@ -122,12 +129,16 @@ class TunnelController(
 
   init {
     scope.launch {
-      ui.map { it.tunnel.phase }.distinctUntilChanged().collect { phase ->
-        if (!_config.value.demoMode && (phase == Phase.IDLE || phase == Phase.ERROR)) {
-          TunnelService.markStopped(appContext)
-          appContext.stopService(Intent(appContext, TunnelService::class.java))
+      _config
+        .flatMapLatest { engineFor(it).state }
+        .map { it.phase }
+        .distinctUntilChanged()
+        .collect { phase ->
+          if (!_config.value.demoMode && (phase == Phase.IDLE || phase == Phase.ERROR)) {
+            TunnelService.markStopped(appContext)
+            appContext.stopService(Intent(appContext, TunnelService::class.java))
+          }
         }
-      }
     }
   }
 
@@ -159,7 +170,21 @@ class TunnelController(
   }
 
   fun openSettingsInternal() {
-    _settingsOpen.value = true
+    if (_settingsOpen.value || settingsLoadJob?.isActive == true) return
+    // The connection config only carries the active credential. Load the full set (the other
+    // credential plus the harness URL) off the main thread before the form seeds its draft, so
+    // switching auth modes cannot erase a stored secret.
+    val demo = _config.value.demoMode
+    settingsLoadJob =
+      scope.launch {
+        val full =
+          withContext(Dispatchers.IO) {
+            runCatching { settings.config }.getOrElse { _config.value }
+          }
+        // Debug prototype state is not persisted; never replace a seeded demo config.
+        _config.value = if (demo) _config.value else full
+        _settingsOpen.value = true
+      }
   }
 
   fun closeSettings() {
@@ -192,12 +217,12 @@ class TunnelController(
     }
     if (!config.demoMode && (config.host.isBlank() || config.sshUser.isBlank())) {
       Toast.makeText(appContext, "Set the SSH host and user first", Toast.LENGTH_SHORT).show()
-      _settingsOpen.value = true
+      openSettingsInternal()
       return
     }
     if (!config.demoMode && !hasCredentials(config)) {
       Toast.makeText(appContext, "Add your SSH credentials first", Toast.LENGTH_SHORT).show()
-      _settingsOpen.value = true
+      openSettingsInternal()
       return
     }
     if (config.demoMode) {

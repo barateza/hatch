@@ -61,11 +61,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import pw.barateza.hatch.theme.HatchPalette
+import pw.barateza.hatch.ui.identity.SignalKit
 import pw.barateza.hatch.theme.HatchTheme
-import pw.barateza.hatch.theme.Inter
-import pw.barateza.hatch.theme.JetBrainsMono
-import pw.barateza.hatch.theme.SpaceGrotesk
 
 /**
  * In-app "browser window" for Cloudflare Access.
@@ -223,7 +220,7 @@ private fun AuthScreen(
   }
 
   Column(
-    modifier = Modifier.fillMaxSize().background(HatchPalette.Ink),
+    modifier = Modifier.fillMaxSize().background(SignalKit.field),
   ) {
     Row(
       modifier =
@@ -234,37 +231,37 @@ private fun AuthScreen(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       IconButton(onClick = onClose) {
-        Icon(Icons.Rounded.Close, contentDescription = "Close sign-in", tint = HatchPalette.Fog)
+        Icon(Icons.Rounded.Close, contentDescription = "Close sign-in", tint = SignalKit.muted)
       }
       Column(Modifier.weight(1f).padding(start = 4.dp)) {
         Text(
           "Cloudflare Access",
-          color = Color(0xFFF2F5FA),
-          fontFamily = SpaceGrotesk,
+          color = SignalKit.paper,
+          fontFamily = SignalKit.sans,
           fontWeight = FontWeight.W600,
           fontSize = 20.sp,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(Icons.Rounded.Lock, contentDescription = null, tint = HatchPalette.Mint, modifier = Modifier.width(11.dp))
+          Icon(Icons.Rounded.Lock, contentDescription = null, tint = SignalKit.accent, modifier = Modifier.width(11.dp))
           Spacer(Modifier.width(4.dp))
           Text(
             targetHost,
-            color = HatchPalette.Mint.copy(alpha = 0.85f),
-            fontFamily = JetBrainsMono,
+            color = SignalKit.accent.copy(alpha = 0.85f),
+            fontFamily = SignalKit.sans,
             fontSize = 10.sp,
           )
         }
       }
-      Icon(Icons.Rounded.Cloud, contentDescription = null, tint = HatchPalette.Fog.copy(alpha = 0.6f))
+      Icon(Icons.Rounded.Cloud, contentDescription = null, tint = SignalKit.muted.copy(alpha = 0.6f))
     }
 
     // Thin progress line instead of a Material indicator so it stays quiet.
-    Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.06f))) {
+    Box(Modifier.fillMaxWidth().height(2.dp).background(SignalKit.track)) {
       Box(
         Modifier
           .fillMaxWidth(progress / 100f)
           .height(2.dp)
-          .background(HatchPalette.Mint.copy(alpha = 0.8f)),
+          .background(SignalKit.accent.copy(alpha = 0.8f)),
       )
     }
 
@@ -293,12 +290,12 @@ private fun AuthScreen(
         Modifier
           .width(6.dp)
           .height(6.dp)
-          .background(if (captured) HatchPalette.Mint else HatchPalette.Amber, RoundedCornerShape(50)),
+          .background(if (captured) SignalKit.accent else SignalKit.amber, RoundedCornerShape(50)),
       )
       Text(
         if (captured) "Session captured — returning to Hatch…" else "A one-time code will arrive by email. Keep this window open until it completes.",
-        color = if (captured) HatchPalette.Mint else HatchPalette.Fog,
-        fontFamily = Inter,
+        color = if (captured) SignalKit.accent else SignalKit.muted,
+        fontFamily = SignalKit.sans,
         fontSize = 11.sp,
         lineHeight = 15.sp,
       )

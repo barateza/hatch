@@ -5,14 +5,18 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -23,9 +27,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,11 +43,12 @@ import pw.barateza.hatch.runtime.TunnelController
 import pw.barateza.hatch.theme.HatchPalette
 import pw.barateza.hatch.theme.HatchTheme
 import pw.barateza.hatch.ui.auth.AuthActivity
+import pw.barateza.hatch.ui.common.rememberReduceMotion
 import pw.barateza.hatch.ui.prototype.PrototypeOverrides
 import pw.barateza.hatch.ui.security.HostKeyDialog
 import pw.barateza.hatch.ui.security.TailscaleDialog
 import pw.barateza.hatch.ui.settings.SettingsScreen
-import pw.barateza.hatch.ui.variant.tactile.TactileVariant
+import pw.barateza.hatch.ui.identity.SignalIdentity
 
 @Composable
 fun HatchRoot(
@@ -55,15 +64,28 @@ fun HatchRoot(
   val settingsOpen by controller.settingsOpen.collectAsStateWithLifecycle()
   val context = LocalContext.current
 
-  // Tactile is the settled direction. Keep dark status/nav icons on its cream paper; the
-  // settings sheet and the auth WebView are dark and need light icons.
+  val reduceMotion = rememberReduceMotion()
+  val settingsFocus = remember { FocusRequester() }
+
+  // Settings is an in-activity overlay, so Back must close it instead of finishing the task.
+  BackHandler(enabled = settingsOpen) { controller.closeSettings() }
+
+  LaunchedEffect(settingsOpen) {
+    if (settingsOpen) {
+      // Give AnimatedVisibility a frame to attach the settings surface before moving focus.
+      withFrameNanos { }
+      runCatching { settingsFocus.requestFocus() }
+    }
+  }
+
+  // SIGNAL is the shipped identity: a black board, so the system bars always carry light icons —
+  // the settings sheet and the auth WebView are dark too.
   val rootView = LocalView.current
   SideEffect {
     val activity = rootView.context as? Activity ?: return@SideEffect
-    val darkIcons = !settingsOpen
     val bars = WindowCompat.getInsetsController(activity.window, rootView)
-    bars.isAppearanceLightStatusBars = darkIcons
-    bars.isAppearanceLightNavigationBars = darkIcons
+    bars.isAppearanceLightStatusBars = false
+    bars.isAppearanceLightNavigationBars = false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       activity.window.isStatusBarContrastEnforced = false
       activity.window.isNavigationBarContrastEnforced = false
@@ -134,12 +156,29 @@ fun HatchRoot(
 
   HatchTheme(darkTheme = true) {
     Box(modifier = Modifier.fillMaxSize().background(HatchPalette.Ink)) {
-      TactileVariant(ui, actions, Modifier.fillMaxSize())
+      SignalIdentity(
+        state = ui,
+        actions = actions,
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier),
+      )
 
       AnimatedVisibility(
         visible = settingsOpen,
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        enter =
+          if (reduceMotion) {
+            EnterTransition.None
+          } else {
+            slideInVertically(initialOffsetY = { it }) + fadeIn()
+          },
+        exit =
+          if (reduceMotion) {
+            ExitTransition.None
+          } else {
+            slideOutVertically(targetOffsetY = { it }) + fadeOut()
+          },
       ) {
         SettingsScreen(
           config = ui.config,
@@ -150,6 +189,7 @@ fun HatchRoot(
             controller.closeSettings()
           },
           onClose = controller::closeSettings,
+          modifier = Modifier.focusRequester(settingsFocus).focusable(),
         )
       }
 

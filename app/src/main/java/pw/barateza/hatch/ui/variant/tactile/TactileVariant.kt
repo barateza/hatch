@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,14 +20,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -41,9 +49,12 @@ import pw.barateza.hatch.model.Quality
 import pw.barateza.hatch.model.SshAuthMode
 import pw.barateza.hatch.model.TunnelMetrics
 import pw.barateza.hatch.model.TunnelState
+import pw.barateza.hatch.theme.HatchPalette
 import pw.barateza.hatch.theme.InstrumentSerif
 import pw.barateza.hatch.theme.Inter
 import pw.barateza.hatch.theme.JetBrainsMono
+import pw.barateza.hatch.theme.Tactile
+import pw.barateza.hatch.theme.TactileType
 import pw.barateza.hatch.ui.HatchUiState
 import pw.barateza.hatch.ui.TunnelActions
 import pw.barateza.hatch.ui.common.Fmt
@@ -76,17 +87,191 @@ fun TactileVariant(
     }
   BoxWithConstraints(modifier.fillMaxSize().background(Tactile.cream)) {
     val compact = maxHeight < 900.dp
+    val twoPane = maxWidth > maxHeight || maxWidth >= 600.dp
+    val largeText = LocalDensity.current.fontScale > 1.4f
     val controlDiameter = if (compact) 204.dp else 226.dp
 
     LightSystemBars()
     PaperGrain(Modifier.matchParentSize())
 
+    when {
+      twoPane -> TactileTwoPane(state, actions, copy, hint, uptime, controlDiameter)
+      largeText -> TactileScrollable(state, actions, copy, hint, uptime, controlDiameter)
+      else -> TactilePoster(state, actions, copy, hint, uptime, compact, controlDiameter)
+    }
+  }
+}
+
+/**
+ * The reference phone composition: a poster that fits 411×914 dp without scrolling. This is the
+ * unchanged portrait layout; adaptive variants below only take over when the poster cannot fit.
+ */
+@Composable
+private fun TactilePoster(
+  state: HatchUiState,
+  actions: TunnelActions,
+  copy: TactileCopy,
+  hint: String,
+  uptime: Long,
+  compact: Boolean,
+  controlDiameter: Dp,
+) {
+  val tunnel = state.tunnel
+  val phase = tunnel.phase
+  Column(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .statusBarsPadding()
+        .navigationBarsPadding()
+        .padding(horizontal = 24.dp)
+        .padding(top = 2.dp, bottom = 12.dp),
+  ) {
+    TactileTopBar(onSettings = actions::openSettings)
+    Spacer(Modifier.height(4.dp))
+    Rule()
+    Spacer(Modifier.height(10.dp))
+    Eyebrow()
+    Spacer(Modifier.height(6.dp))
+    TactileHeadline(copy, compact = compact)
+    Spacer(Modifier.height(5.dp))
+    Text(
+      text = copy.sub,
+      modifier = Modifier.fillMaxWidth(),
+      color = Tactile.ink.copy(alpha = 0.74f),
+      fontFamily = Inter,
+      fontSize = TactileType.Subline.sp,
+      lineHeight = TactileType.SublineLine.sp,
+      maxLines = 2,
+    )
+    Spacer(Modifier.height(8.dp))
+    EndpointMeta(state)
+
+    Spacer(Modifier.weight(1f))
+
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+      HatchControl(
+        phase = phase,
+        retryDelayMs = tunnel.retryDelayMs,
+        retryRemainingMs = tunnel.retryRemainingMs,
+        centerWord = copy.center,
+        centerHint = hint,
+        enabled = tunnel.canToggle,
+        onClick = actions::toggleTunnel,
+        diameter = controlDiameter,
+      )
+    }
+    Spacer(Modifier.height(2.dp))
+    CaptionZone(
+      tunnel = tunnel,
+      phase = phase,
+      onVisit = actions::openLocalUrl,
+      degraded = phase == Phase.DEGRADED,
+    )
+    Spacer(Modifier.height(6.dp))
+    TactileStatus(state, actions, uptime)
+    Spacer(Modifier.height(4.dp))
+    Footer(onCopyNotes = actions::copyDiagnostics)
+  }
+}
+
+/**
+ * Large-text portrait: the poster's order, but scrollable so the receipt and footer stay reachable
+ * at 200% font scale. No weight spacer; the dial follows the endpoint at a fixed rhythm.
+ */
+@Composable
+private fun TactileScrollable(
+  state: HatchUiState,
+  actions: TunnelActions,
+  copy: TactileCopy,
+  hint: String,
+  uptime: Long,
+  controlDiameter: Dp,
+) {
+  val tunnel = state.tunnel
+  val phase = tunnel.phase
+  Column(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .statusBarsPadding()
+        .navigationBarsPadding()
+        .padding(horizontal = 24.dp)
+        .padding(top = 2.dp, bottom = 12.dp),
+  ) {
+    TactileTopBar(onSettings = actions::openSettings)
+    Spacer(Modifier.height(4.dp))
+    Rule()
+    Spacer(Modifier.height(10.dp))
+    Eyebrow(stacked = true)
+    Spacer(Modifier.height(6.dp))
+    TactileHeadline(copy, compact = true, maxLines = 3, baseScale = 0.9f)
+    Spacer(Modifier.height(5.dp))
+    Text(
+      text = copy.sub,
+      modifier = Modifier.fillMaxWidth(),
+      color = Tactile.ink.copy(alpha = 0.74f),
+      fontFamily = Inter,
+      fontSize = TactileType.Subline.sp,
+      lineHeight = TactileType.SublineLine.sp,
+      maxLines = 4,
+    )
+    Spacer(Modifier.height(8.dp))
+    EndpointMeta(state, roomy = true)
+    Spacer(Modifier.height(20.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+      HatchControl(
+        phase = phase,
+        retryDelayMs = tunnel.retryDelayMs,
+        retryRemainingMs = tunnel.retryRemainingMs,
+        centerWord = copy.center,
+        centerHint = hint,
+        enabled = tunnel.canToggle,
+        onClick = actions::toggleTunnel,
+        diameter = controlDiameter,
+      )
+    }
+    Spacer(Modifier.height(2.dp))
+    CaptionZone(
+      tunnel = tunnel,
+      phase = phase,
+      onVisit = actions::openLocalUrl,
+      degraded = phase == Phase.DEGRADED,
+    )
+    Spacer(Modifier.height(6.dp))
+    TactileStatus(state, actions, uptime)
+    Spacer(Modifier.height(4.dp))
+    Footer(onCopyNotes = actions::copyDiagnostics, stacked = true)
+  }
+}
+
+/**
+ * Landscape and wide windows: two panes instead of a stretched poster. The masthead and endpoint
+ * own the left pane; the object and its receipt own the right. Both panes scroll independently so
+ * nothing is clipped at 200% text or in a short landscape window.
+ */
+@Composable
+private fun TactileTwoPane(
+  state: HatchUiState,
+  actions: TunnelActions,
+  copy: TactileCopy,
+  hint: String,
+  uptime: Long,
+  controlDiameter: Dp,
+) {
+  val tunnel = state.tunnel
+  val phase = tunnel.phase
+  Box(
+    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+    contentAlignment = Alignment.TopCenter,
+  ) {
     Column(
       modifier =
         Modifier
-          .fillMaxSize()
-          .statusBarsPadding()
-          .navigationBarsPadding()
+          .fillMaxHeight()
+          .widthIn(max = 1100.dp)
+          .fillMaxWidth()
           .padding(horizontal = 24.dp)
           .padding(top = 2.dp, bottom = 12.dp),
     ) {
@@ -94,76 +279,97 @@ fun TactileVariant(
       Spacer(Modifier.height(4.dp))
       Rule()
       Spacer(Modifier.height(10.dp))
-      Eyebrow()
-      Spacer(Modifier.height(6.dp))
-      TactileHeadline(copy, compact = compact)
-      Spacer(Modifier.height(5.dp))
-      Text(
-        text = copy.sub,
-        modifier = Modifier.fillMaxWidth(),
-        color = Tactile.ink.copy(alpha = 0.74f),
-        fontFamily = Inter,
-        fontSize = 12.5.sp,
-        lineHeight = 18.sp,
-        maxLines = 2,
-      )
-      Spacer(Modifier.height(8.dp))
-      EndpointMeta(state)
-
-      Spacer(Modifier.weight(1f))
-
-      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        HatchControl(
-          phase = phase,
-          retryDelayMs = tunnel.retryDelayMs,
-          retryRemainingMs = tunnel.retryRemainingMs,
-          centerWord = copy.center,
-          centerHint = hint,
-          enabled = tunnel.canToggle,
-          onClick = actions::toggleTunnel,
-          diameter = controlDiameter,
-        )
+      Row(
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        horizontalArrangement = Arrangement.spacedBy(28.dp),
+      ) {
+        Column(
+          modifier =
+            Modifier
+              .weight(1f)
+              .fillMaxHeight()
+              .verticalScroll(rememberScrollState()),
+        ) {
+          Eyebrow(stacked = LocalDensity.current.fontScale > 1.4f)
+          Spacer(Modifier.height(6.dp))
+          TactileHeadline(copy, compact = true, maxLines = 3, baseScale = 0.85f)
+          Spacer(Modifier.height(5.dp))
+          Text(
+            text = copy.sub,
+            modifier = Modifier.fillMaxWidth(),
+            color = Tactile.ink.copy(alpha = 0.74f),
+            fontFamily = Inter,
+            fontSize = TactileType.Subline.sp,
+            lineHeight = TactileType.SublineLine.sp,
+            maxLines = 4,
+          )
+          Spacer(Modifier.height(8.dp))
+          EndpointMeta(state, roomy = true)
+          Spacer(Modifier.height(12.dp))
+        }
+        Column(
+          modifier =
+            Modifier
+              .weight(1f)
+              .fillMaxHeight()
+              .verticalScroll(rememberScrollState()),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          HatchControl(
+            phase = phase,
+            retryDelayMs = tunnel.retryDelayMs,
+            retryRemainingMs = tunnel.retryRemainingMs,
+            centerWord = copy.center,
+            centerHint = hint,
+            enabled = tunnel.canToggle,
+            onClick = actions::toggleTunnel,
+            diameter = controlDiameter,
+          )
+          Spacer(Modifier.height(2.dp))
+          CaptionZone(
+            tunnel = tunnel,
+            phase = phase,
+            onVisit = actions::openLocalUrl,
+            degraded = phase == Phase.DEGRADED,
+          )
+          Spacer(Modifier.height(6.dp))
+          TactileStatus(state, actions, uptime)
+          Spacer(Modifier.height(4.dp))
+          Footer(onCopyNotes = actions::copyDiagnostics, stacked = true)
+        }
       }
-      Spacer(Modifier.height(2.dp))
-      CaptionZone(
-        tunnel = tunnel,
-        phase = phase,
-        onVisit = actions::openLocalUrl,
-        degraded = phase == Phase.DEGRADED,
-      )
-      Spacer(Modifier.height(6.dp))
-
-      if (phase == Phase.NEEDS_AUTH) {
-        LetterpressNotice(
-          title = "Sign the letter.",
-          body =
-            "Prove it is you with a one-time code. Hatch keeps the door ajar until you come back.",
-          cta = "CONTINUE IN BROWSER",
-          onCta = actions::reauthenticate,
-        )
-      } else if (phase == Phase.NEEDS_HOST_KEY) {
-        // The host-key approval dialog is rendered by HatchRoot above the variant.
-        Unit
-      } else if (phase == Phase.ERROR) {
-        val error = tunnel.error
-        StampNotice(
-          title = error?.title ?: "The hatch did not open",
-          body =
-            error?.detail
-              ?: "The tunnel stopped before it could open. Try once more, or check the key and port in settings.",
-          tag = error?.kind?.name?.replace('_', ' ') ?: "UNKNOWN",
-          retryable = error?.retryable ?: true,
-          cta = "TRY AGAIN",
-          onCta = actions::retryNow,
-          onSettings = actions::openSettings,
-        )
-      } else {
-        TactileReceipt(state = state, uptimeMillis = uptime)
-      }
-
-      Spacer(Modifier.height(4.dp))
-      Footer(onCopyNotes = actions::copyDiagnostics)
     }
+  }
+}
+
+@Composable
+private fun TactileStatus(state: HatchUiState, actions: TunnelActions, uptime: Long) {
+  val tunnel = state.tunnel
+  when (tunnel.phase) {
+    Phase.NEEDS_AUTH ->
+      LetterpressNotice(
+        title = "Sign the letter.",
+        body =
+          "Prove it is you with a one-time code. Hatch keeps the door ajar until you come back.",
+        cta = "CONTINUE IN BROWSER",
+        onCta = actions::reauthenticate,
+      )
+    Phase.NEEDS_HOST_KEY -> Unit
+    Phase.ERROR -> {
+      val error = tunnel.error
+      StampNotice(
+        title = error?.title ?: "The hatch did not open",
+        body =
+          error?.detail
+            ?: "The tunnel stopped before it could open. Try once more, or check the key and port in settings.",
+        tag = error?.kind?.name?.replace('_', ' ') ?: "UNKNOWN",
+        retryable = error?.retryable ?: true,
+        cta = "TRY AGAIN",
+        onCta = actions::retryNow,
+        onSettings = actions::openSettings,
+      )
+    }
+    else -> TactileReceipt(state = state, uptimeMillis = uptime)
   }
 }
 
@@ -215,50 +421,65 @@ private fun TactileTopBar(onSettings: () -> Unit) {
         text = "HATCH",
         color = Tactile.ink,
         fontFamily = JetBrainsMono,
-        fontSize = 11.sp,
+        fontSize = TactileType.Wordmark.sp,
         fontWeight = FontWeight.W700,
-        letterSpacing = 2.6.sp,
+        letterSpacing = TactileType.TrackingWordmark.sp,
       )
       Spacer(Modifier.width(10.dp))
       Text(
         text = "Nº 01",
-        color = Tactile.ink.copy(alpha = 0.42f),
+        color = Tactile.ink.copy(alpha = Tactile.Muted),
         fontFamily = InstrumentSerif,
         fontStyle = FontStyle.Italic,
-        fontSize = 13.sp,
+        fontSize = TactileType.Host.sp,
       )
     }
     UnderlineLink(
       text = "SETTINGS",
       onClick = onSettings,
-      color = Tactile.ink.copy(alpha = 0.72f),
+      color = Tactile.ink.copy(alpha = Tactile.MutedStrong),
     )
   }
 }
 
 @Composable
-private fun Eyebrow() {
-  Row(verticalAlignment = Alignment.CenterVertically) {
-    MicroLabel("PRIVATE WIRE", color = Tactile.clayInk, size = 9f, spacing = 2.1f)
-    Spacer(Modifier.width(10.dp))
-    Box(Modifier.width(18.dp).height(1.dp).background(Tactile.ink.copy(alpha = 0.3f)))
-    Spacer(Modifier.width(10.dp))
-    MicroLabel("SSH LOCAL FORWARD", color = Tactile.ink.copy(alpha = 0.45f), size = 9f, spacing = 2.1f)
+private fun Eyebrow(stacked: Boolean = false) {
+  if (stacked) {
+    Column {
+      MicroLabel("PRIVATE WIRE", color = Tactile.clayInk, size = TactileType.Docket, spacing = TactileType.TrackingWide)
+      Spacer(Modifier.height(4.dp))
+      Box(Modifier.fillMaxWidth().height(1.dp).background(Tactile.ink.copy(alpha = 0.3f)))
+      Spacer(Modifier.height(4.dp))
+      MicroLabel("SSH LOCAL FORWARD", color = Tactile.ink.copy(alpha = Tactile.Muted), size = TactileType.Docket, spacing = TactileType.TrackingWide)
+    }
+  } else {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      MicroLabel("PRIVATE WIRE", color = Tactile.clayInk, size = TactileType.Docket, spacing = TactileType.TrackingWide)
+      Spacer(Modifier.width(10.dp))
+      Box(Modifier.width(18.dp).height(1.dp).background(Tactile.ink.copy(alpha = 0.3f)))
+      Spacer(Modifier.width(10.dp))
+      MicroLabel("SSH LOCAL FORWARD", color = Tactile.ink.copy(alpha = Tactile.Muted), size = TactileType.Docket, spacing = TactileType.TrackingWide)
+    }
   }
 }
 
 @Composable
-private fun TactileHeadline(copy: TactileCopy, compact: Boolean) {
+private fun TactileHeadline(
+  copy: TactileCopy,
+  compact: Boolean,
+  maxLines: Int = 2,
+  baseScale: Float = 1f,
+) {
   val size =
-    if (compact) {
-      38f
-    } else {
-      when {
-        copy.length <= 17 -> 46f
-        copy.length <= 21 -> 42f
-        else -> 38f
-      }
-    }
+    (if (compact) {
+       38f
+     } else {
+       when {
+         copy.length <= 17 -> 46f
+         copy.length <= 21 -> 42f
+         else -> 38f
+       }
+     }) * baseScale
   val text =
     buildAnnotatedString {
       append(copy.lead)
@@ -267,18 +488,18 @@ private fun TactileHeadline(copy: TactileCopy, compact: Boolean) {
     }
   Text(
     text = text,
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     color = Tactile.ink,
     fontFamily = InstrumentSerif,
     fontSize = size.sp,
     lineHeight = (size * 1.03f).sp,
     letterSpacing = (-0.4).sp,
-    maxLines = 2,
+    maxLines = maxLines,
   )
 }
 
 @Composable
-private fun EndpointMeta(state: HatchUiState) {
+private fun EndpointMeta(state: HatchUiState, roomy: Boolean = false) {
   val config = state.config
   Column {
     Row(
@@ -290,15 +511,15 @@ private fun EndpointMeta(state: HatchUiState) {
         text = config.endpointLabel,
         color = Tactile.ink,
         fontFamily = JetBrainsMono,
-        fontSize = 13.sp,
+        fontSize = TactileType.Host.sp,
         letterSpacing = 0.2.sp,
-        maxLines = 1,
+        maxLines = if (roomy) 2 else 1,
       )
       MicroLabel(
         text = state.tunnel.networkType.uppercase(),
-        color = Tactile.ink.copy(alpha = 0.42f),
-        size = 8.5f,
-        spacing = 1.4f,
+        color = Tactile.ink.copy(alpha = Tactile.Muted),
+        size = TactileType.Network,
+        spacing = TactileType.TrackingTight,
       )
     }
     Spacer(Modifier.height(3.dp))
@@ -309,18 +530,18 @@ private fun EndpointMeta(state: HatchUiState) {
           config.authMode == SshAuthMode.PASSWORD -> "DIRECT SSH · PASSWORD AUTH"
           else -> "DIRECT SSH · KEY AUTH"
         },
-      color = Tactile.clayInk.copy(alpha = 0.92f),
-      size = 9f,
-      spacing = 1.5f,
+      color = Tactile.clayInk,
+      size = TactileType.AuthMode,
+      spacing = TactileType.TrackingTight,
     )
     Spacer(Modifier.height(3.dp))
     Text(
       text = config.forwardLabel,
-      color = Tactile.ink.copy(alpha = 0.5f),
+      color = Tactile.ink.copy(alpha = Tactile.Muted),
       fontFamily = JetBrainsMono,
-      fontSize = 10.sp,
+      fontSize = TactileType.Forward.sp,
       letterSpacing = 0.2.sp,
-      maxLines = 1,
+      maxLines = if (roomy) 2 else 1,
     )
   }
 }
@@ -351,10 +572,10 @@ private fun CaptionZone(
           Spacer(Modifier.width(8.dp))
           Text(
             text = "↓ ${Fmt.rate(tunnel.metrics.throughputDownBps)}",
-            color = Tactile.ink.copy(alpha = 0.45f),
+            color = Tactile.ink.copy(alpha = Tactile.Muted),
             fontFamily = JetBrainsMono,
-            fontSize = 9.5.sp,
-            letterSpacing = 0.3.sp,
+            fontSize = TactileType.ReceiptValue.sp,
+            letterSpacing = 0.2.sp,
             maxLines = 1,
           )
         }
@@ -363,16 +584,16 @@ private fun CaptionZone(
       Phase.IDLE ->
         MicroLabel(
           text = "SSH · 127.0.0.1:3080 · NOTHING EXPOSED",
-          color = Tactile.ink.copy(alpha = 0.38f),
-          size = 9f,
-          spacing = 1.4f,
+          color = Tactile.ink.copy(alpha = Tactile.Muted),
+          size = TactileType.Caption,
+          spacing = TactileType.TrackingTight,
         )
       else ->
         MicroLabel(
           text = busyLabel(phase, tunnel),
-          color = Tactile.ink.copy(alpha = 0.45f),
-          size = 9f,
-          spacing = 1.7f,
+          color = Tactile.ink.copy(alpha = Tactile.Muted),
+          size = TactileType.Caption,
+          spacing = TactileType.TrackingLabel,
         )
     }
   }
@@ -386,14 +607,14 @@ private fun RetryCaption(tunnel: TunnelState) {
         text = "next attempt in",
         color = Tactile.ink.copy(alpha = 0.85f),
         fontFamily = InstrumentSerif,
-        fontSize = 17.sp,
+        fontSize = TactileType.RetryCaption.sp,
       )
       Spacer(Modifier.width(7.dp))
       Text(
         text = Fmt.countdown(tunnel.retryRemainingMs),
         color = Tactile.clayInk,
         fontFamily = JetBrainsMono,
-        fontSize = 14.sp,
+        fontSize = TactileType.RetryCountdown.sp,
         fontWeight = FontWeight.W700,
         letterSpacing = 0.4.sp,
       )
@@ -401,9 +622,9 @@ private fun RetryCaption(tunnel: TunnelState) {
     Spacer(Modifier.height(7.dp))
     MicroLabel(
       text = "ATTEMPT ${tunnel.attempt} OF ${tunnel.maxAttempts} · DELAY ${Fmt.countdown(tunnel.retryDelayMs).uppercase()}",
-      color = Tactile.ink.copy(alpha = 0.45f),
-      size = 9f,
-      spacing = 1.4f,
+      color = Tactile.ink.copy(alpha = Tactile.Muted),
+      size = TactileType.Caption,
+      spacing = TactileType.TrackingTight,
     )
   }
 }
@@ -426,6 +647,14 @@ private fun busyLabel(phase: Phase, tunnel: TunnelState): String =
 private fun TactileReceipt(state: HatchUiState, uptimeMillis: Long) {
   val tunnel = state.tunnel
   val live = tunnel.isLive
+  val largeText = LocalDensity.current.fontScale > 1.4f
+  val status =
+    when {
+      state.isDemo -> "SIMULATED"
+      live -> "LIVE"
+      else -> phaseTag(tunnel.phase)
+    }
+  val statusColor = if (live) Tactile.clayInk else Tactile.ink.copy(alpha = Tactile.Muted)
   Box(
     modifier =
       Modifier
@@ -435,23 +664,21 @@ private fun TactileReceipt(state: HatchUiState, uptimeMillis: Long) {
         .padding(horizontal = 16.dp, vertical = 10.dp),
   ) {
     Column {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        MicroLabel("SESSION RECEIPT", color = Tactile.ink.copy(alpha = 0.5f), size = 9f, spacing = 1.8f)
-        MicroLabel(
-          text =
-            when {
-              state.isDemo -> "SIMULATED"
-              live -> "LIVE"
-              else -> phaseTag(tunnel.phase)
-            },
-          color = if (live) Tactile.clayInk else Tactile.ink.copy(alpha = 0.42f),
-          size = 9f,
-          spacing = 1.8f,
-        )
+      if (largeText) {
+        Column {
+          MicroLabel("SESSION RECEIPT", color = Tactile.ink.copy(alpha = Tactile.Muted), size = TactileType.Meta, spacing = TactileType.TrackingLabel)
+          Spacer(Modifier.height(2.dp))
+          MicroLabel(status, color = statusColor, size = TactileType.Meta, spacing = TactileType.TrackingLabel)
+        }
+      } else {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          MicroLabel("SESSION RECEIPT", color = Tactile.ink.copy(alpha = Tactile.Muted), size = TactileType.Meta, spacing = TactileType.TrackingLabel)
+          MicroLabel(status, color = statusColor, size = TactileType.Meta, spacing = TactileType.TrackingLabel)
+        }
       }
       Spacer(Modifier.height(6.dp))
       Rule(color = Tactile.ink.copy(alpha = 0.28f))
@@ -471,14 +698,21 @@ private fun TactileReceipt(state: HatchUiState, uptimeMillis: Long) {
 }
 
 @Composable
-private fun Footer(onCopyNotes: () -> Unit) {
-  Row(
-    modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    MicroLabel("HATCH · PRIVATE WIRE Nº 01", color = Tactile.ink.copy(alpha = 0.36f), size = 8.5f, spacing = 1.2f)
-    UnderlineLink("COPY NOTES", onCopyNotes, color = Tactile.ink.copy(alpha = 0.6f))
+private fun Footer(onCopyNotes: () -> Unit, stacked: Boolean = false) {
+  if (stacked) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 36.dp)) {
+      MicroLabel("HATCH · PRIVATE WIRE Nº 01", color = Tactile.ink.copy(alpha = Tactile.Muted), size = TactileType.Footer, spacing = TactileType.TrackingTight)
+      UnderlineLink("COPY NOTES", onCopyNotes, color = Tactile.ink.copy(alpha = Tactile.MutedStrong))
+    }
+  } else {
+    Row(
+      modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      MicroLabel("HATCH · PRIVATE WIRE Nº 01", color = Tactile.ink.copy(alpha = Tactile.Muted), size = TactileType.Footer, spacing = TactileType.TrackingTight)
+      UnderlineLink("COPY NOTES", onCopyNotes, color = Tactile.ink.copy(alpha = Tactile.MutedStrong))
+    }
   }
 }
 

@@ -6,30 +6,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pw.barateza.hatch.model.HostKeyChallenge
 import pw.barateza.hatch.runtime.tailscale.TailscaleCheck
 import pw.barateza.hatch.runtime.tailscale.TailscaleState
-import pw.barateza.hatch.theme.InstrumentSerif
-import pw.barateza.hatch.theme.Inter
-import pw.barateza.hatch.theme.JetBrainsMono
-
-private val Paper = Color(0xFFF8F1E4)
-private val Ink = Color(0xFF2B261E)
-private val ClayInk = Color(0xFF8E4A2F)
+import pw.barateza.hatch.ui.identity.SignalKit
 
 /**
  * First-use host-key approval. This is deliberately a blocking dialog: the engine will not send
  * credentials until the user confirms the fingerprint.
+ *
+ * Styled as part of the SIGNAL world: a black board, one grotesque, paper for the value that
+ * matters (the fingerprint) and a dry red only when something is wrong.
  */
 @Composable
 fun HostKeyDialog(
@@ -39,65 +37,80 @@ fun HostKeyDialog(
 ) {
   AlertDialog(
     onDismissRequest = onCancel,
-    containerColor = Paper,
-    titleContentColor = Ink,
-    textContentColor = Ink.copy(alpha = 0.78f),
+    shape = RoundedCornerShape(2.dp),
+    containerColor = SignalKit.field,
+    titleContentColor = SignalKit.paper,
+    textContentColor = SignalKit.body,
     title = {
       Text(
-        "A new host key",
-        fontFamily = InstrumentSerif,
-        fontSize = 26.sp,
-        color = Ink,
+        "New host key",
+        fontFamily = SignalKit.sans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        letterSpacing = (-0.3).sp,
+        color = SignalKit.paper,
       )
     },
     text = {
       Column {
         Text(
           "Hatch has not seen this host before. Compare the fingerprint with the server before trusting it.",
-          fontFamily = Inter,
-          fontSize = 13.sp,
+          fontFamily = SignalKit.sans,
+          fontSize = 13.5.sp,
+          lineHeight = 19.sp,
+          color = SignalKit.body,
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+          challenge.host,
+          fontFamily = SignalKit.sans,
+          fontWeight = FontWeight.Medium,
+          fontSize = 14.sp,
+          color = SignalKit.paper,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+          challenge.fingerprint,
+          style = SignalKit.figures,
+          fontSize = 12.5.sp,
           lineHeight = 18.sp,
+          color = SignalKit.paper.copy(alpha = 0.86f),
         )
         Spacer(Modifier.height(12.dp))
         Text(
-          challenge.host,
-          fontFamily = JetBrainsMono,
-          fontSize = 12.sp,
-          fontWeight = FontWeight.W600,
-          color = Ink,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-          challenge.fingerprint,
-          fontFamily = JetBrainsMono,
-          fontSize = 11.sp,
-          lineHeight = 17.sp,
-          color = ClayInk,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
           "On the server: ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub",
-          fontFamily = JetBrainsMono,
-          fontSize = 9.5.sp,
-          lineHeight = 14.sp,
-          color = Ink.copy(alpha = 0.55f),
+          fontFamily = SignalKit.sans,
+          fontSize = 11.sp,
+          lineHeight = 16.sp,
+          color = SignalKit.muted,
         )
       }
     },
     confirmButton = {
-      TextButton(
+      Button(
         onClick = onTrust,
-        colors = ButtonDefaults.textButtonColors(contentColor = ClayInk),
+        shape = RoundedCornerShape(0.dp),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = SignalKit.paper,
+            contentColor = SignalKit.onPaper,
+          ),
       ) {
-        Text("TRUST AND CONNECT", fontFamily = JetBrainsMono, fontSize = 10.sp, fontWeight = FontWeight.W700)
+        Text(
+          "TRUST AND CONNECT",
+          fontFamily = SignalKit.sans,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.6.sp,
+        )
       }
     },
     dismissButton = {
       TextButton(
         onClick = onCancel,
-        colors = ButtonDefaults.textButtonColors(contentColor = Ink.copy(alpha = 0.6f)),
+        colors = ButtonDefaults.textButtonColors(contentColor = SignalKit.muted),
       ) {
-        Text("CANCEL", fontFamily = JetBrainsMono, fontSize = 10.sp)
+        Text("CANCEL", fontFamily = SignalKit.sans, fontSize = 12.sp, letterSpacing = 0.6.sp)
       }
     },
   )
@@ -121,50 +134,76 @@ fun TailscaleDialog(
     }
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = Paper,
-    titleContentColor = Ink,
-    textContentColor = Ink.copy(alpha = 0.78f),
+    shape = RoundedCornerShape(2.dp),
+    containerColor = SignalKit.field,
+    titleContentColor = SignalKit.paper,
+    textContentColor = SignalKit.body,
     title = {
-      Text(title, fontFamily = InstrumentSerif, fontSize = 26.sp, color = Ink)
+      Text(
+        title,
+        fontFamily = SignalKit.sans,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        letterSpacing = (-0.3).sp,
+        color = SignalKit.paper,
+      )
     },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(check.message, fontFamily = Inter, fontSize = 13.sp, lineHeight = 18.sp)
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          check.message,
+          fontFamily = SignalKit.sans,
+          fontSize = 13.5.sp,
+          lineHeight = 19.sp,
+          color = SignalKit.body,
+        )
         Text(
           check.host,
-          modifier = Modifier.padding(top = 2.dp),
-          fontFamily = JetBrainsMono,
-          fontSize = 11.sp,
-          color = Ink.copy(alpha = 0.65f),
+          fontFamily = SignalKit.sans,
+          fontWeight = FontWeight.Medium,
+          fontSize = 13.sp,
+          color = SignalKit.paper.copy(alpha = 0.86f),
         )
       }
     },
     confirmButton = {
-      TextButton(
+      Button(
         onClick = onConnectAnyway,
-        colors = ButtonDefaults.textButtonColors(contentColor = Ink.copy(alpha = 0.72f)),
+        shape = RoundedCornerShape(0.dp),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = SignalKit.paper,
+            contentColor = SignalKit.onPaper,
+          ),
       ) {
-        Text("CONNECT ANYWAY", fontFamily = JetBrainsMono, fontSize = 10.sp)
+        Text(
+          "CONNECT ANYWAY",
+          fontFamily = SignalKit.sans,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.6.sp,
+        )
       }
     },
     dismissButton = {
       Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         TextButton(
           onClick = onOpenTailscale,
-          colors = ButtonDefaults.textButtonColors(contentColor = ClayInk),
+          colors = ButtonDefaults.textButtonColors(contentColor = SignalKit.amber),
         ) {
           Text(
             if (check.state == TailscaleState.APP_MISSING) "GET TAILSCALE" else "OPEN TAILSCALE",
-            fontFamily = JetBrainsMono,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.W700,
+            fontFamily = SignalKit.sans,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.6.sp,
           )
         }
         TextButton(
           onClick = onDismiss,
-          colors = ButtonDefaults.textButtonColors(contentColor = Ink.copy(alpha = 0.55f)),
+          colors = ButtonDefaults.textButtonColors(contentColor = SignalKit.muted),
         ) {
-          Text("CANCEL", fontFamily = JetBrainsMono, fontSize = 10.sp)
+          Text("CANCEL", fontFamily = SignalKit.sans, fontSize = 12.sp, letterSpacing = 0.6.sp)
         }
       }
     },
